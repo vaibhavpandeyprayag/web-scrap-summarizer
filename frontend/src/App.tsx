@@ -54,6 +54,15 @@ function App() {
       <h1>AI Web Summarizer</h1>
       <p className="subtitle">Paste a link and get a short AI summary of the page.</p>
 
+      {/* Only shown on the deployed site (where VITE_API_URL is set), not in local development */}
+      {API_URL && (
+        <aside className="notice" aria-label="Hosting notice">
+          <strong>Note:</strong> The backend runs on Render's free plan. It goes to sleep after 15 minutes
+          without requests, so the first summary after that can take about a minute while it wakes up. If
+          that first request fails, please try again.
+        </aside>
+      )}
+
       <form className="search" onSubmit={handleSubmit}>
         <label htmlFor="url-input" className="visually-hidden">
           Webpage URL
