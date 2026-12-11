@@ -71,10 +71,6 @@ function App() {
             "rate limit" error, wait a minute and try again.
           </li>
           <li>
-            <strong>Small server:</strong> each page is opened in a real browser, and only one runs at a
-            time. A summary usually takes 5-15 seconds, and requests from several people wait in line.
-          </li>
-          <li>
             <strong>Some sites can't be read:</strong> pages behind a login, a CAPTCHA or strong bot
             protection, or content that only appears after clicking or scrolling.
           </li>
