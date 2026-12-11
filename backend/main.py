@@ -7,6 +7,9 @@ import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import sync_playwright
 from pydantic import BaseModel
 
 # Load GROQ_API_KEY (and optional GROQ_MODEL) from backend/.env
@@ -50,19 +53,58 @@ def check_url_is_safe(url: str) -> None:
         raise HTTPException(status_code=400, detail="Local or private addresses are not allowed.")
 
 
-def scrape_page(url: str) -> tuple[str, str]:
-    """Download the page and return (title, main text)."""
-    headers = {"User-Agent": "Mozilla/5.0 (compatible; AIWebScraper/1.0)"}
+def handle_browser_request(route) -> None:
+    """Called by Playwright for every request the page makes (scripts, API calls, etc.)."""
+    # Images, videos and fonts don't contain text, so skip them to load faster
+    if route.request.resource_type in ("image", "media", "font"):
+        route.abort()
+        return
+
+    # Don't let the page's JavaScript call local or private addresses either
     try:
-        response = requests.get(url, headers=headers, timeout=15)
-        response.raise_for_status()
-    except requests.RequestException as error:
-        raise HTTPException(status_code=502, detail=f"Could not fetch the page: {error}")
+        check_url_is_safe(route.request.url)
+    except HTTPException:
+        route.abort()
+        return
 
-    if "html" not in response.headers.get("Content-Type", ""):
-        raise HTTPException(status_code=400, detail="That URL does not point to an HTML page.")
+    route.continue_()
 
-    soup = BeautifulSoup(response.text, "html.parser")
+
+def get_rendered_html(url: str) -> str:
+    """Open the page in a headless browser, let its JavaScript and API calls run, and return the final HTML."""
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                page = browser.new_page(service_workers="block")
+                page.route("**/*", handle_browser_request)
+
+                response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                if response is None or response.status >= 400:
+                    status = response.status if response else "no response"
+                    raise HTTPException(status_code=502, detail=f"Could not fetch the page (status {status}).")
+
+                if "html" not in response.headers.get("content-type", ""):
+                    raise HTTPException(status_code=400, detail="That URL does not point to an HTML page.")
+
+                # Wait until the page stops making network requests (its API calls are done).
+                # Some sites never go fully quiet, so after 10 seconds we just use what has loaded.
+                try:
+                    page.wait_for_load_state("networkidle", timeout=10000)
+                except PlaywrightTimeoutError:
+                    pass
+
+                return page.content()
+            finally:
+                browser.close()
+    except PlaywrightError as error:
+        raise HTTPException(status_code=502, detail=f"Could not load the page: {error.message}")
+
+
+def scrape_page(url: str) -> tuple[str, str]:
+    """Load the page and return (title, main text)."""
+    html = get_rendered_html(url)
+    soup = BeautifulSoup(html, "html.parser")
 
     title = ""
     if soup.title and soup.title.string:
@@ -150,7 +192,7 @@ def summarize(request: SummarizeRequest):
     if len(text) < 50:
         raise HTTPException(
             status_code=422,
-            detail="Not enough text found on this page. It may need JavaScript to load its content.",
+            detail="Not enough text found on this page. It may be blocking bots or require a login.",
         )
 
     summary = summarize_text(title, text)

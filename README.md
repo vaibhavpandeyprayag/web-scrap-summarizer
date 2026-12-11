@@ -3,16 +3,17 @@
 A small full-stack app: paste a webpage URL, the backend scrapes the page text, and an AI model on Groq (free tier) writes a short summary that is shown in the browser.
 
 - Frontend: React + TypeScript + Vite (`frontend/`)
-- Backend: FastAPI + Requests + BeautifulSoup (`backend/`)
+- Backend: FastAPI + Playwright (headless Chromium) + BeautifulSoup (`backend/`)
 - AI: Groq API, free tier (`openai/gpt-oss-20b` by default)
 
 ## How it works
 
 1. The user pastes a URL and clicks **Summarize**.
 2. The frontend sends `POST /api/summarize` with `{ "url": "..." }`.
-3. The backend downloads the HTML, removes scripts, menus, headers and footers, and keeps the main text (`<article>`, `<main>` or `<body>`).
-4. The text is sent to Groq, which returns a short overview plus key points.
-5. The frontend shows a "Loading..." state while waiting, then displays the summary.
+3. The backend opens the page in a headless Chromium browser (Playwright). The page's JavaScript runs and its API calls finish (it waits up to 10 seconds for the network to go quiet), so content loaded with `fetch`/XHR is included.
+4. From the final HTML it removes scripts, menus, headers and footers, and keeps the main text (`<article>`, `<main>` or `<body>`).
+5. The text is sent to Groq, which returns a short overview plus key points.
+6. The frontend shows a "Loading..." state while waiting, then displays the summary.
 
 ## Project structure
 
@@ -73,6 +74,10 @@ venv\Scripts\Activate.ps1
 source venv/bin/activate
 
 pip install -r requirements.txt
+
+# One-time download of the headless browser used for scraping (~130 MB)
+python -m playwright install chromium
+
 uvicorn main:app --reload --port 8000
 ```
 
@@ -117,7 +122,9 @@ Errors return a normal HTTP error code with a message in `detail`, for example `
 
 ## Limitations
 
-- Only plain HTML is scraped. Pages that load their content with JavaScript, or that use bot protection, may return little or no text.
+- Each request starts a headless browser, so a summary takes a few seconds longer than a plain HTML download (usually 5-15 seconds in total).
+- Content that only appears after a click, scroll, or login is not loaded. Sites with strong bot protection (CAPTCHAs, Cloudflare challenges) may still return little or no text.
+- Images, videos and fonts are not downloaded, since only text is needed.
 - Page text is cut to 12,000 characters (about 3,000 tokens) before it is sent to the AI, to stay under the free tier's tokens-per-minute limit.
 - The free Groq tier has rate limits. If you see a "429" error, wait a minute and try again.
-- The backend blocks `localhost` and private network addresses so it can't be used to reach internal machines. It has no login, so it is meant for local use only.
+- The backend blocks `localhost` and private network addresses (for the page itself and for every request the page's JavaScript makes) so it can't be used to reach internal machines. It has no login, so it is meant for local use only.
