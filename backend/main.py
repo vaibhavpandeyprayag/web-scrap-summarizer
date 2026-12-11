@@ -7,17 +7,18 @@ import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
-from google import genai
 from pydantic import BaseModel
 
-# Load GEMINI_API_KEY (and optional GEMINI_MODEL) from backend/.env
+# Load GROQ_API_KEY (and optional GROQ_MODEL) from backend/.env
 load_dotenv()
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
-# Gemini has a large context window, but we cap the text to keep requests fast and cheap.
-MAX_TEXT_CHARS = 15000
+# Groq's free tier allows about 8,000 tokens per minute, so we keep the page text short
+# (12,000 characters is roughly 3,000 tokens).
+MAX_TEXT_CHARS = 12000
 
 app = FastAPI(title="AI Web Scraper")
 
@@ -82,9 +83,9 @@ def scrape_page(url: str) -> tuple[str, str]:
 
 
 def summarize_text(title: str, text: str) -> str:
-    """Ask Gemini for a short summary of the scraped text."""
-    if not GEMINI_API_KEY:
-        raise HTTPException(status_code=500, detail="GEMINI_API_KEY is missing. Add it to backend/.env.")
+    """Ask Groq for a short summary of the scraped text."""
+    if not GROQ_API_KEY:
+        raise HTTPException(status_code=500, detail="GROQ_API_KEY is missing. Add it to backend/.env.")
 
     prompt = (
         "Summarize the following webpage.\n"
@@ -95,16 +96,36 @@ def summarize_text(title: str, text: str) -> str:
         f"Page text:\n{text}"
     )
 
-    try:
-        client = genai.Client(api_key=GEMINI_API_KEY)
-        interaction = client.interactions.create(model=GEMINI_MODEL, input=prompt, store=False)
-    except Exception as error:
-        raise HTTPException(status_code=502, detail=f"AI request failed: {error}")
+    # Groq uses the same request format as the OpenAI Chat Completions API
+    headers = {"Authorization": f"Bearer {GROQ_API_KEY}"}
+    body = {
+        "model": GROQ_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.5,
+    }
+    # gpt-oss models "think" before answering; keep that short and leave it out of the reply
+    if GROQ_MODEL.startswith("openai/gpt-oss"):
+        body["reasoning_effort"] = "low"
+        body["include_reasoning"] = False
 
-    if not interaction.output_text:
+    try:
+        response = requests.post(GROQ_URL, headers=headers, json=body, timeout=60)
+    except requests.RequestException as error:
+        raise HTTPException(status_code=502, detail=f"Could not reach Groq: {error}")
+
+    if response.status_code != 200:
+        # Groq returns errors like {"error": {"message": "..."}}
+        try:
+            message = response.json()["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            message = response.text
+        raise HTTPException(status_code=502, detail=f"AI request failed ({response.status_code}): {message}")
+
+    summary = response.json()["choices"][0]["message"].get("content") or ""
+    if not summary.strip():
         raise HTTPException(status_code=502, detail="The AI returned an empty summary.")
 
-    return interaction.output_text
+    return summary
 
 
 def split_summary(summary: str) -> tuple[str, list[str]]:

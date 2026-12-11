@@ -1,17 +1,17 @@
 # AI Web Summarizer
 
-A small full-stack app: paste a webpage URL, the backend scrapes the page text, and Google Gemini (free tier) writes a short summary that is shown in the browser.
+A small full-stack app: paste a webpage URL, the backend scrapes the page text, and an AI model on Groq (free tier) writes a short summary that is shown in the browser.
 
 - Frontend: React + TypeScript + Vite (`frontend/`)
 - Backend: FastAPI + Requests + BeautifulSoup (`backend/`)
-- AI: Google Gemini API, free tier (`gemini-3.5-flash-lite` by default)
+- AI: Groq API, free tier (`openai/gpt-oss-20b` by default)
 
 ## How it works
 
 1. The user pastes a URL and clicks **Summarize**.
 2. The frontend sends `POST /api/summarize` with `{ "url": "..." }`.
 3. The backend downloads the HTML, removes scripts, menus, headers and footers, and keeps the main text (`<article>`, `<main>` or `<body>`).
-4. The text is sent to Gemini, which returns a short overview plus key points.
+4. The text is sent to Groq, which returns a short overview plus key points.
 5. The frontend shows a "Loading..." state while waiting, then displays the summary.
 
 ## Project structure
@@ -19,7 +19,7 @@ A small full-stack app: paste a webpage URL, the backend scrapes the page text, 
 ```
 .
 ├── backend/
-│   ├── main.py            # FastAPI app: scraping + Gemini call
+│   ├── main.py            # FastAPI app: scraping + Groq call
 │   ├── requirements.txt
 │   └── .env.example       # copy to .env and add your key
 └── frontend/
@@ -32,7 +32,7 @@ A small full-stack app: paste a webpage URL, the backend scrapes the page text, 
 
 - Python 3.10+
 - Node.js 20+ and npm
-- A free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey) (no billing needed)
+- A free Groq API key from the [Groq Console](https://console.groq.com/keys) (no credit card needed)
 
 ## 1. Set up the API key (.env file)
 
@@ -55,10 +55,10 @@ Copy-Item backend\.env.example backend\.env
 Then edit `backend/.env`:
 
 ```
-GEMINI_API_KEY=your_real_key_here
+GROQ_API_KEY=your_real_key_here
 ```
 
-You can also set `GEMINI_MODEL` in the same file to use another Gemini model. `.env` is listed in `.gitignore`, so your key is not committed.
+You can also set `GROQ_MODEL` in the same file to use another Groq model (see the [model list](https://console.groq.com/docs/models)). `.env` is listed in `.gitignore`, so your key is not committed.
 
 ## 2. Run the backend
 
@@ -118,6 +118,6 @@ Errors return a normal HTTP error code with a message in `detail`, for example `
 ## Limitations
 
 - Only plain HTML is scraped. Pages that load their content with JavaScript, or that use bot protection, may return little or no text.
-- Page text is cut to 15,000 characters before it is sent to the AI.
-- The free Gemini tier has rate limits. If you see a "429" error, wait a minute and try again.
+- Page text is cut to 12,000 characters (about 3,000 tokens) before it is sent to the AI, to stay under the free tier's tokens-per-minute limit.
+- The free Groq tier has rate limits. If you see a "429" error, wait a minute and try again.
 - The backend blocks `localhost` and private network addresses so it can't be used to reach internal machines. It has no login, so it is meant for local use only.
