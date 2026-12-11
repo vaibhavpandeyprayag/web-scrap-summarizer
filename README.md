@@ -19,14 +19,17 @@ A small full-stack app: paste a webpage URL, the backend scrapes the page text, 
 
 ```
 .
+├── render.yaml            # Render Blueprint (deploys both services)
 ├── backend/
 │   ├── main.py            # FastAPI app: scraping + Groq call
 │   ├── requirements.txt
+│   ├── Dockerfile         # used for deployment (includes Chromium)
 │   └── .env.example       # copy to .env and add your key
 └── frontend/
     ├── src/App.tsx        # UI: input, button, loading, result
     ├── src/index.css
-    └── vite.config.ts     # proxies /api to the backend
+    ├── .env.example       # VITE_API_URL, only needed for deployment
+    └── vite.config.ts     # proxies /api to the backend in development
 ```
 
 ## Prerequisites
@@ -97,7 +100,56 @@ Open http://localhost:5173 in your browser, paste a URL (for example `https://en
 
 The Vite dev server forwards every `/api` request to `http://localhost:8000`, so the backend must be running on port 8000.
 
+## Deploy to Render
+
+The frontend and backend are deployed as two separate Render services from this one repo. `render.yaml` describes both.
+
+**Environment variables**
+
+| Service | Variable | Value |
+|---|---|---|
+| Backend | `GROQ_API_KEY` | Your Groq API key |
+| Backend | `FRONTEND_URL` | The frontend's Render URL, e.g. `https://ai-summarizer-frontend.onrender.com` (no trailing slash). Only this site may call the API from a browser. |
+| Frontend | `VITE_API_URL` | The backend's Render URL, e.g. `https://ai-summarizer-backend.onrender.com` |
+
+**Option A: Blueprint (easiest)**
+
+1. Push this repo to GitHub.
+2. In the [Render Dashboard](https://dashboard.render.com) choose **New > Blueprint** and pick the repo.
+3. Render shows both services and asks for the three variables above. The service URLs follow the pattern `https://<service-name>.onrender.com`. If a name is already taken, Render adds a suffix, so check the real URLs after the first deploy.
+4. If a URL differs from what you entered, fix the variable in the service's **Environment** tab. Changing `VITE_API_URL` needs a new frontend deploy (**Manual Deploy > Deploy latest commit**) because it is built into the JavaScript.
+
+**Option B: Create the services by hand**
+
+Backend: **New > Web Service**, pick the repo, then:
+- Language: **Docker**
+- Root Directory: `backend`
+- Health Check Path: `/api/health`
+- Environment: `GROQ_API_KEY`, `FRONTEND_URL`
+
+Frontend: **New > Static Site**, pick the repo, then:
+- Root Directory: `frontend`
+- Build Command: `npm ci && npm run build`
+- Publish Directory: `dist`
+- Environment: `VITE_API_URL`
+
+**Notes for the free plan**
+
+- The backend sleeps after 15 minutes without requests. The first summary after that takes about a minute while it wakes up; if it fails, just try again.
+- The server has 512 MB of memory, so the backend opens only one browser at a time. Other requests wait their turn.
+- The first backend build takes a few minutes because the Playwright image (with Chromium) is large.
+
+To test the Docker image locally:
+
+```bash
+cd backend
+docker build -t ai-summarizer-backend .
+docker run --rm -p 8000:8000 --env-file .env ai-summarizer-backend
+```
+
 ## API
+
+`GET /api/health` returns `{ "status": "ok" }`.
 
 `POST /api/summarize`
 
@@ -127,4 +179,4 @@ Errors return a normal HTTP error code with a message in `detail`, for example `
 - Images, videos and fonts are not downloaded, since only text is needed.
 - Page text is cut to 12,000 characters (about 3,000 tokens) before it is sent to the AI, to stay under the free tier's tokens-per-minute limit.
 - The free Groq tier has rate limits. If you see a "429" error, wait a minute and try again.
-- The backend blocks `localhost` and private network addresses (for the page itself and for every request the page's JavaScript makes) so it can't be used to reach internal machines. It has no login, so it is meant for local use only.
+- The backend blocks `localhost` and private network addresses (for the page itself and for every request the page's JavaScript makes) so it can't be used to reach internal machines. It has no login: once deployed, anyone who finds the backend URL can use it (and your Groq quota). CORS only stops other websites from calling it in a browser, not direct requests from scripts.

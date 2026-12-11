@@ -1,12 +1,14 @@
 import ipaddress
 import os
 import socket
+import threading
 from urllib.parse import urlparse
 
 import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
@@ -23,7 +25,23 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 # (12,000 characters is roughly 3,000 tokens).
 MAX_TEXT_CHARS = 12000
 
+# Website(s) allowed to call this API from the browser, separated by commas.
+# Locally that's the Vite dev server; on Render set it to your frontend URL.
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+ALLOWED_ORIGINS = [origin.strip().rstrip("/") for origin in FRONTEND_URL.split(",") if origin.strip()]
+
+# Each headless browser uses a lot of memory, so only run one at a time.
+# Other requests wait their turn (important on small servers like Render's free tier).
+browser_lock = threading.Lock()
+
 app = FastAPI(title="AI Web Scraper")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["POST"],
+    allow_headers=["Content-Type"],
+)
 
 
 class SummarizeRequest(BaseModel):
@@ -74,7 +92,8 @@ def get_rendered_html(url: str) -> str:
     """Open the page in a headless browser, let its JavaScript and API calls run, and return the final HTML."""
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
+            # Docker containers have a tiny /dev/shm, which can crash Chromium; this flag avoids it
+            browser = playwright.chromium.launch(args=["--disable-dev-shm-usage"])
             try:
                 page = browser.new_page(service_workers="block")
                 page.route("**/*", handle_browser_request)
@@ -103,7 +122,8 @@ def get_rendered_html(url: str) -> str:
 
 def scrape_page(url: str) -> tuple[str, str]:
     """Load the page and return (title, main text)."""
-    html = get_rendered_html(url)
+    with browser_lock:
+        html = get_rendered_html(url)
     soup = BeautifulSoup(html, "html.parser")
 
     title = ""
@@ -181,6 +201,12 @@ def split_summary(summary: str) -> tuple[str, list[str]]:
         elif line:
             overview_lines.append(line)
     return " ".join(overview_lines), key_points
+
+
+@app.get("/api/health")
+def health():
+    """Used by Render to check that the server is up."""
+    return {"status": "ok"}
 
 
 @app.post("/api/summarize", response_model=SummarizeResponse)

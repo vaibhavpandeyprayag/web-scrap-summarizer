@@ -1,5 +1,9 @@
 import { useState, type FormEvent } from 'react'
 
+// Backend address. Empty locally (Vite's dev proxy forwards /api to localhost:8000).
+// On Render, set VITE_API_URL to the backend URL, e.g. https://my-backend.onrender.com
+const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+
 type Summary = {
   url: string
   title: string
@@ -25,7 +29,7 @@ function App() {
     setSummary(null)
 
     try {
-      const response = await fetch('/api/summarize', {
+      const response = await fetch(`${API_URL}/api/summarize`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: url.trim() }),
@@ -39,7 +43,7 @@ function App() {
         setSummary(data)
       }
     } catch {
-      setError('Could not reach the backend. Is it running on port 8000?')
+      setError('Could not reach the backend. It may be starting up, so try again in a minute.')
     } finally {
       setLoading(false)
     }

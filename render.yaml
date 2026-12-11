@@ -1,0 +1,26 @@
+# Render Blueprint: creates the backend and frontend as two separate services.
+# In Render: New > Blueprint > pick this repo. You'll be asked for the values marked "sync: false".
+services:
+  # Backend: FastAPI + Playwright, built from backend/Dockerfile
+  - type: web
+    name: ai-summarizer-backend
+    runtime: docker
+    rootDir: backend
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: FRONTEND_URL # e.g. https://ai-summarizer-frontend.onrender.com
+        sync: false
+
+  # Frontend: React + Vite, served as a static site
+  - type: web
+    name: ai-summarizer-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL # e.g. https://ai-summarizer-backend.onrender.com
+        sync: false
