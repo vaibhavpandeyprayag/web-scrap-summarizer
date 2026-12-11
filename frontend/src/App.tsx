@@ -67,15 +67,12 @@ function App() {
           )}
           <li>
             <strong>Groq free tier:</strong> the AI has a limit on requests and tokens per minute and per
-            day. If you see a "rate limit" error, wait a minute and try again.
+            day. To stay within it, only the first 12,000 characters of a page are summarized. If you see a
+            "rate limit" error, wait a minute and try again.
           </li>
           <li>
             <strong>Small server:</strong> each page is opened in a real browser, and only one runs at a
             time. A summary usually takes 5-15 seconds, and requests from several people wait in line.
-          </li>
-          <li>
-            <strong>Long pages:</strong> only the first 12,000 characters of text are summarized, to stay
-            within the free AI limits.
           </li>
           <li>
             <strong>Some sites can't be read:</strong> pages behind a login, a CAPTCHA or strong bot
