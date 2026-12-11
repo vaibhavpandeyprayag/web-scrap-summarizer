@@ -54,14 +54,35 @@ function App() {
       <h1>AI Web Summarizer</h1>
       <p className="subtitle">Paste a link and get a short AI summary of the page.</p>
 
-      {/* Only shown on the deployed site (where VITE_API_URL is set), not in local development */}
-      {API_URL && (
-        <aside className="notice" aria-label="Hosting notice">
-          <strong>Note:</strong> The backend runs on Render's free plan. It goes to sleep after 15 minutes
-          without requests, so the first summary after that can take about a minute while it wakes up. If
-          that first request fails, please try again.
-        </aside>
-      )}
+      <aside className="notice" aria-label="Known limitations">
+        <strong>Note: this demo runs on free tiers, so it has some limits.</strong>
+        <ul>
+          {/* The Render item is only shown on the deployed site (where VITE_API_URL is set) */}
+          {API_URL && (
+            <li>
+              <strong>Render free plan:</strong> the backend sleeps after 15 minutes without requests. The
+              first summary after that can take about a minute while it wakes up. If it fails, please try
+              again.
+            </li>
+          )}
+          <li>
+            <strong>Groq free tier:</strong> the AI has a limit on requests and tokens per minute and per
+            day. If you see a "rate limit" error, wait a minute and try again.
+          </li>
+          <li>
+            <strong>Small server:</strong> each page is opened in a real browser, and only one runs at a
+            time. A summary usually takes 5-15 seconds, and requests from several people wait in line.
+          </li>
+          <li>
+            <strong>Long pages:</strong> only the first 12,000 characters of text are summarized, to stay
+            within the free AI limits.
+          </li>
+          <li>
+            <strong>Some sites can't be read:</strong> pages behind a login, a CAPTCHA or strong bot
+            protection, or content that only appears after clicking or scrolling.
+          </li>
+        </ul>
+      </aside>
 
       <form className="search" onSubmit={handleSubmit}>
         <label htmlFor="url-input" className="visually-hidden">

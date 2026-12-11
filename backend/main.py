@@ -175,6 +175,12 @@ def summarize_text(title: str, text: str) -> str:
     except requests.RequestException as error:
         raise HTTPException(status_code=502, detail=f"Could not reach Groq: {error}")
 
+    if response.status_code == 429:
+        raise HTTPException(
+            status_code=429,
+            detail="Groq free-tier rate limit reached. Please wait a minute and try again.",
+        )
+
     if response.status_code != 200:
         # Groq returns errors like {"error": {"message": "..."}}
         try:
