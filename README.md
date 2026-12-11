@@ -1,0 +1,123 @@
+# AI Web Summarizer
+
+A small full-stack app: paste a webpage URL, the backend scrapes the page text, and Google Gemini (free tier) writes a short summary that is shown in the browser.
+
+- Frontend: React + TypeScript + Vite (`frontend/`)
+- Backend: FastAPI + Requests + BeautifulSoup (`backend/`)
+- AI: Google Gemini API, free tier (`gemini-3.5-flash-lite` by default)
+
+## How it works
+
+1. The user pastes a URL and clicks **Summarize**.
+2. The frontend sends `POST /api/summarize` with `{ "url": "..." }`.
+3. The backend downloads the HTML, removes scripts, menus, headers and footers, and keeps the main text (`<article>`, `<main>` or `<body>`).
+4. The text is sent to Gemini, which returns a short overview plus key points.
+5. The frontend shows a "Loading..." state while waiting, then displays the summary.
+
+## Project structure
+
+```
+.
+├── backend/
+│   ├── main.py            # FastAPI app: scraping + Gemini call
+│   ├── requirements.txt
+│   └── .env.example       # copy to .env and add your key
+└── frontend/
+    ├── src/App.tsx        # UI: input, button, loading, result
+    ├── src/index.css
+    └── vite.config.ts     # proxies /api to the backend
+```
+
+## Prerequisites
+
+- Python 3.10+
+- Node.js 20+ and npm
+- A free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey) (no billing needed)
+
+## 1. Set up the API key (.env file)
+
+The `.env` file goes in the **`backend/` folder**, next to `main.py`:
+
+```
+backend/.env
+```
+
+Copy the example file and paste your key:
+
+```bash
+# macOS / Linux
+cp backend/.env.example backend/.env
+
+# Windows (PowerShell)
+Copy-Item backend\.env.example backend\.env
+```
+
+Then edit `backend/.env`:
+
+```
+GEMINI_API_KEY=your_real_key_here
+```
+
+You can also set `GEMINI_MODEL` in the same file to use another Gemini model. `.env` is listed in `.gitignore`, so your key is not committed.
+
+## 2. Run the backend
+
+```bash
+cd backend
+python -m venv venv
+
+# Activate the virtual environment
+# Windows (PowerShell):
+venv\Scripts\Activate.ps1
+# macOS / Linux:
+source venv/bin/activate
+
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+
+The API is now running at http://localhost:8000. Interactive docs are at http://localhost:8000/docs.
+
+## 3. Run the frontend
+
+Open a **second terminal**:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 in your browser, paste a URL (for example `https://en.wikipedia.org/wiki/Web_scraping`) and click **Summarize**.
+
+The Vite dev server forwards every `/api` request to `http://localhost:8000`, so the backend must be running on port 8000.
+
+## API
+
+`POST /api/summarize`
+
+Request:
+
+```json
+{ "url": "https://example.com/article" }
+```
+
+Response:
+
+```json
+{
+  "url": "https://example.com/article",
+  "title": "Page title",
+  "overview": "A 2-3 sentence summary...",
+  "key_points": ["First point", "Second point", "Third point"]
+}
+```
+
+Errors return a normal HTTP error code with a message in `detail`, for example `{ "detail": "Please enter a valid http:// or https:// URL." }`.
+
+## Limitations
+
+- Only plain HTML is scraped. Pages that load their content with JavaScript, or that use bot protection, may return little or no text.
+- Page text is cut to 15,000 characters before it is sent to the AI.
+- The free Gemini tier has rate limits. If you see a "429" error, wait a minute and try again.
+- The backend blocks `localhost` and private network addresses so it can't be used to reach internal machines. It has no login, so it is meant for local use only.

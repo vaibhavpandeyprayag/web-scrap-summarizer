@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+backend/venv/
+
+# Secrets
+.env
+
+# Node
+node_modules/
+dist/
